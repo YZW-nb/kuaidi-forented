@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>📦 忘了写敕令 · 极速查件助手</title>
+    <!-- 内联样式，无需外部依赖 -->
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Microsoft YaHei', sans-serif; }
+        body { background: #f5f7fa; color: #333; min-height: 100vh; padding: 20px; }
+        .container { max-width: 800px; margin: 0 auto; }
+        .header { text-align: center; margin-bottom: 30px; }
+        .title { font-size: 2.2rem; color: #3498db; margin-bottom: 8px; }
+        .subtitle { color: #7f8c8d; margin-bottom: 5px; }
+        .author { color: #95a5a6; font-size: 0.9rem; margin-bottom: 15px; }
+        .card { background: white; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); padding: 25px; margin-bottom: 20px; }
+        .input-group { display: flex; gap: 10px; margin-bottom: 15px; }
+        .input { flex-grow: 1; padding: 14px; border: 2px solid #ddd; border-radius: 8px; font-size: 16px; outline: none; }
+        .input:focus { border-color: #3498db; }
+        .btn { padding: 14px 28px; background: #3498db; color: white; border: none; border-radius: 8px; font-size: 16px; cursor: pointer; transition: background 0.2s; }
+        .btn:hover { background: #2980b9; }
+        .result { margin-top: 25px; display: none; }
+        .trace-item { padding: 8px 0; border-left: 4px solid #3498db; padding-left: 12px; margin-bottom: 6px; }
+        .time { font-weight: bold; color: #2c3e50; }
+        .context { color: #555; }
+        .history-panel { background: #f9f9f9; padding: 15px; border-radius: 8px; margin-top: 20px; }
+        .history-title { font-size: 0.9rem; color: #666; margin-bottom: 10px; }
+        .history-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+        .history-btn { background: #e0e0e0; padding: 4px 10px; border-radius: 4px; font-size: 0.85rem; cursor: pointer; }
+        .history-btn:hover { background: #d0d0d0; }
+        .company { color: #27ae60; font-weight: bold; }
+        .state-delivered { color: #27ae60; }
+        .state-transit { color: #f39c12; }
+        .footer { text-align: center; margin-top: 30px; color: #95a5a6; font-size: 0.85rem; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- 头部 -->
+        <div class="header">
+            <h1 class="title">📦 极速查件助手</h1>
+            <p class="subtitle">输入单号，秒级返回物流轨迹</p>
+            <p class="author">开发者：忘了写敕令｜微信：y2665439462</p>
+        </div>
+
+        <!-- 查询输入 -->
+        <div class="card">
+            <div class="input-group">
+                <input type="text" id="tracking-number" class="input" placeholder="请输入快递单号，如 JT5465288199725" />
+                <button onclick="queryTracking()" class="btn">🔍 查询</button>
+            </div>
+        </div>
+
+        <!-- 结果显示 -->
+        <div id="result" class="card result">
+            <h2>物流轨迹</h2>
+            <div id="result-content"></div>
+        </div>
+
+        <!-- 历史记录 -->
+        <div class="history-panel">
+            <div class="history-title">📌 最近查询</div>
+            <div id="history-list" class="history-btns"></div>
+        </div>
+
+        <!-- 底部 -->
+        <div class="footer">
+            <p>© 2026 忘了写敕令出品｜专业查件工具</p>
+            <p style="margin-top: 5px;">技术支持：kuaidi100 API</p>
+        </div>
+    </div>
+
+    <script>
+        // 🔧 配置区：替换为你的后端地址
+        const API_URL = "https://1411212043-k7bltbvyfx.ap-guangzhou.tencentscf.com"; // 替换这里！
+
+        // 历史记录存储
+        let history = JSON.parse(localStorage.getItem('queryHistory')) || [];
+
+        // 更新历史列表
+        function updateHistoryList() {
+            const list = document.getElementById('history-list');
+            list.innerHTML = '';
+            history.slice(-8).reverse().forEach(item => {
+                const btn = document.createElement('span');
+                btn.className = 'history-btn';
+                btn.textContent = item.number;
+                btn.onclick = () => {
+                    document.getElementById('tracking-number').value = item.number;
+                    queryTracking();
+                };
+                list.appendChild(btn);
+            });
+        }
+        updateHistoryList();
+
+        // 查询函数
+        async function queryTracking() {
+            const number = document.getElementById('tracking-number').value.trim();
+            const resultDiv = document.getElementById('result');
+            const content = document.getElementById('result-content');
+
+            if (!number) {
+                alert('请输入快递单号！');
+                return;
+            }
+
+            // 显示加载状态
+            resultDiv.style.display = 'block';
+            content.innerHTML = '<p style="color: #3498db;">🔍 正在查询，请稍候...</p>';
+
+            try {
+                const res = await fetch(API_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ number })
+                });
+                const data = await res.json();
+
+                if (data.success) {
+                    const { company, number, state, history: traces } = data.data;
+                    const statusText = state === '3' ? '✅ 已签收' : '🟡 运输中';
+                    const companyNameMap = {
+                        'jtexpress': '极兔速递',
+                        'shunfeng': '顺丰速运',
+                        'yuantong': '圆通速递',
+                        'shentong': '申通快递',
+                        'zhongtong': '中通快递',
+                        'yunda': '韵达快递',
+                        'ems': '邮政EMS'
+                    };
+                    const showName = companyNameMap[company] || company.toUpperCase();
+
+                    // 生成轨迹 HTML
+                    let traceHTML = `
+                        <div style="margin-top: 15px;">
+                            <div><strong>物流公司：</strong><span class="company"> ${showName}</span></div>
+                            <div style="margin: 8px 0;"><strong>运单编号：</strong> <code style="background: #f1f1f1; padding: 2px 6px; border-radius: 3px;">${number}</code> 
+                            <button onclick="copyToClipboard('${number}')" style="margin-left: 8px; color: #3498db; font-size: 0.85rem;">📋 复制</button></div>
+                            <div><strong>当前状态：</strong> <span class="${state === '3' ? 'state-delivered' : 'state-transit'}">${statusText}</span></div>
+                        </div>
+                        <div style="margin-top: 20px;">
+                            <strong>物流轨迹：</strong>
+                    `;
+                    traces.forEach(t => {
+                        traceHTML += `
+                            <div class="trace-item">
+                                <span class="time">[${t.time}]</span> 
+                                <span class="context">${t.context}</span>
+                            </div>
+                        `;
+                    });
+                    traceHTML += '</div>';
+
+                    content.innerHTML = traceHTML;
+
+                    // 保存到历史
+                    if (!history.some(h => h.number === number)) {
+                        history.push({ number, company: showName, time: new Date().toLocaleString() });
+                        localStorage.setItem('queryHistory', JSON.stringify(history));
+                        updateHistoryList();
+                    }
+                } else {
+                    content.innerHTML = `<p style="color: #e74c3c;">❌ 查询失败：${data.message}</p>`;
+                }
+            } catch (err) {
+                content.innerHTML = `<p style="color: #e74c3c;">⚠️ 网络错误，请检查连接或稍后重试</p>`;
+            }
+        }
+
+        // 一键复制
+        function copyToClipboard(text) {
+            navigator.clipboard.writeText(text).then(() => {
+                alert('已复制到剪贴板！');
+            }).catch(err => {
+                console.error('Copy failed:', err);
+            });
+        }
+
+        // 回车键触发查询
+        document.getElementById('tracking-number').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') queryTracking();
+        });
+    </script>
+</body>
+</html>
